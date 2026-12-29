@@ -272,6 +272,8 @@ pub enum Act {
     AppFolder(String),
     /// Back from a folder of all apps, in the grid.
     AppFolderBack,
+    /// Pin a folder of all apps in Start under its name, or take it back.
+    AppsFolderPin(String, bool),
     /// Go to a letter in all apps.
     Letter(char),
     MoveOut(u32, String),

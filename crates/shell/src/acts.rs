@@ -203,7 +203,13 @@ impl App {
                 self.arrange(|p| p.set_pin(&id, on));
             }
             Act::StartTile(Tile::App(id)) => self.launch(id, false),
-            Act::StartTile(Tile::Folder(id)) => self.show_folder(Some(id)),
+            Act::StartTile(Tile::Folder(id)) => {
+                // A folder of the Windows menu opens where its apps are now, like in All apps.
+                match self.st.cfg.bar.start_pins.as_ref().and_then(|p| p.folder(id)).filter(|f| f.windows).map(|f| f.name.clone()) {
+                    Some(name) => self.show_apps_folder(Some(name)),
+                    None => self.show_folder(Some(id)),
+                }
+            }
             Act::EditFolder(id) => {
                 self.show_folder(Some(id));
                 let Some(f) = self.st.start_folder() else { return };
@@ -214,7 +220,7 @@ impl App {
             }
             Act::TakePins => jobs::start_pins(&self.link),
             Act::AppFolder(name) => {
-                if self.st.cfg.search.apps_as == AppsAs::Grid {
+                if self.st.cfg.search.apps_as == AppsAs::Grid || self.st.start_pins().windows_folder(&name).is_some() {
                     self.show_apps_folder(Some(name));
                 } else {
                     if !self.st.open_folders.remove(&name) {
@@ -224,6 +230,12 @@ impl App {
                 }
             }
             Act::AppFolderBack => self.show_apps_folder(None),
+            Act::AppsFolderPin(name, on) => {
+                let apps = if on { crate::views::start::folder_app_ids(&self.st, &name) } else { Vec::new() };
+                self.arrange(|p| {
+                    p.set_windows_folder(&name, &apps, on);
+                });
+            }
             Act::Letter(l) => self.go_to_letter(at.monitor, l, false),
             Act::Ungroup(id) => self.arrange(|p| p.ungroup(id)),
             Act::Group(app, with) => self.arrange(|p| {

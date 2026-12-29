@@ -64,13 +64,28 @@ fn cells_of(st: &State, all: &[&smooth_platform::apps::App]) -> Vec<Cell> {
         (0..all.len()).map(Cell::App).collect()
     }
 }
+/// The places in `listed` of the apps in the folder with this name, grouped as in the list.
+/// This is also what a pinned folder of the Windows menu opens, in the list view too.
+fn folder_members(st: &State, name: &str) -> Option<Vec<usize>> {
+    if !st.cfg.search.folders {
+        return None;
+    }
+    let all = listed(st);
+    let apps: Vec<(&str, &str)> = all.iter().map(|a| (a.name.as_str(), a.folder.as_str())).collect();
+    applist::grid(&apps).into_iter().find_map(|c| match c {
+        Cell::Folder { name: n, apps } if n == name => Some(apps),
+        _ => None,
+    })
+}
+/// The ids of the apps in the folder with this name, for pinning it as it is now.
+pub fn folder_app_ids(st: &State, name: &str) -> Vec<String> {
+    let all = listed(st);
+    folder_members(st, name).map_or_else(Vec::new, |apps| apps.iter().map(|&i| all[i].id.clone()).collect())
+}
 /// The folder of all apps the grid is inside, with the places of its apps in `listed`.
 fn open_folder(st: &State) -> Option<(String, Vec<usize>)> {
     let name = st.apps_folder.as_ref()?;
-    cells_of(st, &listed(st)).into_iter().find_map(|c| match c {
-        Cell::Folder { name: n, apps } if n == *name => Some((n, apps)),
-        _ => None,
-    })
+    folder_members(st, name).map(|apps| (name.clone(), apps))
 }
 fn row_height(r: &Row) -> f32 {
     if matches!(r, Row::Letter(_)) {
@@ -354,7 +369,7 @@ fn grid(ui: &mut Ui, a: &mut Rect, folder: Option<u32>) {
                 Tile::Folder(id) => {
                     let Some(f) = st.cfg.bar.start_pins.as_ref().and_then(|p| p.folder(*id)) else { continue };
                     let s = ui.spot(q, &f.name, 16.0, act);
-                    s.alt = Act::Open(What::Menu(Menu::StartFolder(*id)));
+                    s.alt = Act::Open(What::Menu(if f.windows { Menu::AppsFolder(f.name.clone()) } else { Menu::StartFolder(*id) }));
                     s.detail = tr("Folder").into();
                     s.tip = Some(f.name.clone());
                 }
@@ -615,6 +630,7 @@ mod tests {
         assert_eq!(open_folder(&st), Some(("Tools".into(), vec![1, 3, 0])));
         assert_eq!(list_height(&st), APPS_FOLDER_HEAD + TILE);
         assert_eq!(letters(&st)[2], ('D', APPS_FOLDER_HEAD));
+        assert_eq!(folder_app_ids(&st, "Tools"), ["Alpha", "Beta", "Delta"], "pinning takes the apps as they are shown in the folder");
         st.cfg.search.folders = false;
         assert_eq!(open_folder(&st), None, "without folders there is no folder to be inside");
     }

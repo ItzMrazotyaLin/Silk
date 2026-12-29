@@ -257,6 +257,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Start
         }
+        "start-pinned-windows-folder" => {
+            (st.cfg.search.apps_as, st.cfg.search.folders, st.cfg.search.recent) = (AppsAs::Grid, true, false);
+            for i in [2, 3, 4] {
+                st.apps[i].folder = "Accessories".into();
+                st.apps[i].folder_path = std::env::temp_dir().to_string_lossy().into_owned();
+            }
+            let ids: Vec<String> = [2, 3, 4].iter().map(|&i| st.apps[i].id.clone()).collect();
+            let mut pins = st.start_pins();
+            pins.set_windows_folder("Accessories", &ids, true);
+            st.cfg.bar.start_pins = Some(pins);
+            What::Start
+        }
         "start-folders" | "start-folder" | "start-rename" => {
             use smooth_core::start::Tile;
             let mut pins = st.start_pins();
