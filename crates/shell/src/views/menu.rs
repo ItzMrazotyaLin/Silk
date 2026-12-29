@@ -138,6 +138,14 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         Menu::StartFolder(id) => {
             vec![i(g::FOLDER, tr("Open folder"), Act::StartTile(smooth_core::start::Tile::Folder(*id))), i(g::EDIT, tr("Rename"), Act::EditFolder(*id)), i(g::APPS, tr("Ungroup"), Act::Ungroup(*id))]
         }
+        Menu::AppsFolder(name) => {
+            let mut v = vec![i(g::WINDOW, tr("Open"), Act::AppFolder(name.clone()))];
+            // The place is only known when every shortcut of the folder was found in the same one.
+            if let Some(app) = st.apps.iter().find(|a| &a.folder == name && !a.folder_path.is_empty() && std::path::Path::new(&a.folder_path).is_dir()) {
+                v.push(i(g::FOLDER, tr("Open folder location"), Act::Url(app.folder_path.clone())));
+            }
+            v
+        }
         Menu::Uninstall(id) => {
             // The question comes first, right under the pointer, so a second click hits nothing.
             let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false };
@@ -505,5 +513,23 @@ mod tests {
         assert_eq!(list(""), (vec!["Like Windows".into()], vec!["Arial".into(), "Consolas".into(), "Georgia".into()]));
         assert_eq!(list("georgia"), (vec!["georgia".into()], vec!["georgia".into(), "Arial".into(), "Consolas".into()]));
         assert_eq!(list("Gone").1.len(), 4, "one that is not there any more can be seen and left");
+    }
+    #[test]
+    fn a_folder_of_all_apps_opens_and_shows_where_it_is() {
+        let mut st = crate::ui::tests::state();
+        let at = |name: &str, folder_path: &str| smooth_platform::apps::App { name: name.into(), folder: "Tools".into(), folder_path: folder_path.into(), ..Default::default() };
+        st.apps = vec![at("Alpha", ""), at("Beta", r"C:\SmoothNoSuchFolder")];
+        let ctx = crate::ui::tests::screen(1080.0);
+        let shown = |st: &State| items(st, ctx, &Menu::AppsFolder("Tools".into())).into_iter().flatten().map(|i| (i.label, i.act)).collect::<Vec<_>>();
+        let v = shown(&st);
+        assert_eq!(v.len(), 1, "without a place on disk there is nothing to show");
+        assert_eq!(v[0].0, tr("Open"));
+        assert!(matches!(&v[0].1, Act::AppFolder(name) if name == "Tools"), "Open goes into the folder");
+        let there = std::env::temp_dir().to_string_lossy().into_owned();
+        st.apps[1].folder_path = there.clone();
+        let v = shown(&st);
+        assert_eq!(v.len(), 2, "with a place that is there, the folder can be opened where it is");
+        assert_eq!(v[1].0, tr("Open folder location"));
+        assert!(matches!(&v[1].1, Act::Url(at) if *at == there));
     }
 }

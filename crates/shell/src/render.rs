@@ -247,6 +247,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.open_folders.insert("Accessories".into());
             What::Start
         }
+        "start-grid-folders" | "start-grid-folder" => {
+            (st.cfg.search.apps_as, st.cfg.search.folders, st.cfg.search.recent) = (AppsAs::Grid, true, false);
+            for i in [2, 3, 4] {
+                st.apps[i].folder = "Accessories".into();
+            }
+            if name == "start-grid-folder" {
+                st.apps_folder = Some("Accessories".into());
+            }
+            What::Start
+        }
         "start-folders" | "start-folder" | "start-rename" => {
             use smooth_core::start::Tile;
             let mut pins = st.start_pins();
@@ -471,6 +481,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-system" => What::Menu(Menu::System),
         "menu-letters" => What::Menu(Menu::Letters),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+        "menu-apps-folder" => {
+            for i in [2, 3, 4] {
+                st.apps[i].folder = "Accessories".into();
+                st.apps[i].folder_path = std::env::temp_dir().to_string_lossy().into_owned();
+            }
+            What::Menu(Menu::AppsFolder("Accessories".into()))
+        }
         "menu-language" => What::Menu(Menu::Language),
         "menu-calendar" => What::Menu(Menu::Calendar),
         "menu-calendars" => What::Menu(Menu::SecondCalendar),
