@@ -256,6 +256,8 @@ pub struct Run {
     pub hands_off: bool,
     /// Only on these screens: the first is bit 0. None of them means whatever the settings say.
     pub screens: u32,
+    /// Only the dialog about MyDockFinder: beside the taskbar, and gone with it.
+    pub dock: bool,
 }
 
 pub struct App {
@@ -567,6 +569,10 @@ impl App {
             pins_were: vec![],
             quit: false,
         };
+        a.st.dock_conflict = run.dock;
+        if run.dock {
+            a.st.dock_processes = smooth_core::dock::detected(&util::processes());
+        }
         a.tidy();
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
@@ -603,7 +609,9 @@ impl App {
         a.look_at_keyboard();
         a.look_for_drives();
         a.arrived();
-        if !a.st.cfg.general.welcomed && !run.hands_off {
+        if run.dock {
+            a.open(What::DockConflict, None, None);
+        } else if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
         Ok(a)
@@ -2671,6 +2679,10 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        // The dialog about MyDockFinder is the only thing there is until it ends the program.
+        if matches!(self.panel(), Some(What::DockConflict)) {
+            return;
+        }
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
             self.let_go();
@@ -2749,6 +2761,9 @@ impl App {
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
+        if matches!(self.panel(), Some(What::DockConflict)) {
+            return;
+        }
         self.shown.panel = Some(Panel { what, monitor, from });
         self.shown.tip = None;
         self.soft = true;
@@ -2849,6 +2864,10 @@ impl App {
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
     pub fn close(&mut self, back: bool) {
+        // The dialog about MyDockFinder ends with the program, not with a click beside it.
+        if matches!(self.panel(), Some(What::DockConflict)) {
+            return;
+        }
         self.end_peek();
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
