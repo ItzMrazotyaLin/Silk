@@ -126,6 +126,8 @@ pub enum Tick {
     Reread,
     /// Is there a new version?
     Update,
+    /// The status line on the About page is unfolding.
+    AboutStatus,
     /// What an update has left behind can go.
     Clean,
     Save,
@@ -1127,6 +1129,12 @@ impl App {
                     self.after(Tick::Update, LOOK);
                 }
             }
+            Tick::AboutStatus => {
+                self.dirty |= topic::VIEW;
+                if self.st.about_since.is_some_and(|t| t.elapsed() < Duration::from_millis(300)) {
+                    self.after(Tick::AboutStatus, 16);
+                }
+            }
             Tick::Clean if self.st.update.busy() => {}
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
@@ -1894,6 +1902,7 @@ impl App {
                 if st.update.busy() {
                     st.update.stage = Stage::Fetching(v);
                     self.dirty |= topic::UPDATE;
+                    self.about_stamp();
                 }
             }
             Msg::Updated(Ok(())) => {
@@ -1907,6 +1916,7 @@ impl App {
                 }
                 self.st.update.stage = Stage::Failed(e);
                 self.dirty |= topic::UPDATE;
+                self.about_stamp();
             }
             Msg::Agents(by, now, files) => {
                 if st.cfg.alerts.of(by) != Agents::Off {
@@ -3381,10 +3391,23 @@ impl App {
             t.until += Duration::from_secs(6);
         }
     }
+    /// The status on the About page changed: let it unfold there.
+    fn about_stamp(&mut self) {
+        let text = crate::views::settings::about_status(&self.st);
+        if text != self.st.about_text {
+            self.st.about_text = text;
+            if !self.st.about_text.is_empty() {
+                self.st.about_since = Some(Instant::now());
+                self.after(Tick::AboutStatus, 16);
+                self.dirty |= topic::VIEW;
+            }
+        }
+    }
     pub fn look_for_update(&mut self) {
         if !self.st.update.busy() {
             self.st.update.stage = Stage::Looking;
             self.dirty |= topic::UPDATE;
+            self.about_stamp();
             crate::update::look(&self.link);
         }
         if self.st.cfg.general.updates {
@@ -3410,6 +3433,7 @@ impl App {
             }
         }
         self.dirty |= topic::UPDATE;
+        self.about_stamp();
         // Told once for each version, and not while somebody wants quiet. A later look tells it then.
         let Some(v) = self.st.update.newer().map(|r| r.version) else { return };
         let looking = asked || matches!(self.panel(), Some(What::Update));
