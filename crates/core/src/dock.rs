@@ -1,7 +1,7 @@
 //! MyDockFinder, by the name of its program. Smooth and it both want the edge of the screen:
 //! the taskbar's place and the work area, which makes full-screen apps flicker. So Smooth asks
-//! before starting — and leaves it alone: only whether it is running is decided here, and
-//! asking Windows is in `platform`.
+//! before starting, and again while it runs — and leaves it alone: only whether it is running
+//! is decided here, and asking Windows is in `platform`.
 
 /// The program itself, in any of its spellings.
 pub const PRIMARY: [&str; 3] = ["Dock_64.exe", "dock.exe", "Mydock.exe"];

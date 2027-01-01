@@ -126,6 +126,8 @@ pub enum Tick {
     Reread,
     /// Is there a new version?
     Update,
+    /// Is MyDockFinder running yet?
+    Dock,
     /// What an update has left behind can go.
     Clean,
     Save,
@@ -605,6 +607,9 @@ impl App {
         let now = Instant::now();
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
+        }
+        if !run.dock && !run.hands_off {
+            a.after(Tick::Dock, 2000);
         }
         a.look_at_keyboard();
         a.look_for_drives();
@@ -1133,6 +1138,13 @@ impl App {
                         crate::update::look(&self.link);
                     }
                     self.after(Tick::Update, LOOK);
+                }
+            }
+            Tick::Dock => {
+                if self.run.dock || self.panel() == Some(&What::DockConflict) {
+                    // Already told: never again.
+                } else if !self.dock_found() {
+                    self.after(Tick::Dock, 2000);
                 }
             }
             Tick::Clean if self.st.update.busy() => {}
@@ -3399,6 +3411,32 @@ impl App {
             t.to = To::Update;
             t.until += Duration::from_secs(6);
         }
+    }
+    /// MyDockFinder appeared while Smooth was running. Take everything back — the bar, the strip
+    /// it reserves, the keys, the taskbar of Windows — and only then show the dialog it already
+    /// shows at startup. It is never touched. Whether it was found.
+    fn dock_found(&mut self) -> bool {
+        let procs = util::processes();
+        let names = smooth_core::dock::detected(&procs);
+        if !smooth_core::dock::primary_running(names.iter().map(String::as_str)) {
+            return false;
+        }
+        let was_trial = self.run.trial;
+        self.run.trial = true;
+        self.run.dock = true;
+        self.st.dock_conflict = true;
+        self.st.dock_processes = names;
+        self.take_keys();
+        tray::stop();
+        self.reserve();
+        if !was_trial {
+            taskbar::give_back(Duration::from_secs(2));
+            self.rooms.clone().follow_soon();
+        }
+        wins::let_banner();
+        self.open(What::DockConflict, None, None);
+        self.dirty |= topic::ALL;
+        true
     }
     pub fn look_for_update(&mut self) {
         if !self.st.update.busy() {
